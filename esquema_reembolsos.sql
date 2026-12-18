@@ -34,13 +34,15 @@ create table reembolsos_solicitudes (
   id uuid primary key default gen_random_uuid(),
   gasto_id uuid not null references reembolsos_gastos(id) on delete cascade,
   entidad text not null check (entidad in ('isapre','seguro')),
+  numero_solicitud text,
   fecha_solicitud date not null,
   monto_solicitado numeric not null,
   estado text not null default 'solicitado' check (estado in ('solicitado','pagado','rechazado')),
   fecha_pago date,
   monto_pagado numeric,
   nota text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint reembolsos_solicitudes_gasto_entidad_unica unique (gasto_id, entidad)
 );
 
 -- ============================================================
@@ -67,4 +69,8 @@ create policy "solo autenticados - reembolsos_solicitudes" on reembolsos_solicit
 -- 1. Ve a Authentication > Users en el dashboard de Supabase
 -- 2. "Add user" > "Create new user" con tu email y contraseña
 -- 3. Activa "Auto Confirm User"
+-- 4. En Authentication > Sign In / Providers, desactiva
+--    "Allow new users to sign up"
+-- 5. Ejecuta migracion_seguridad.sql (con tu correo) para que
+--    solo tu usuario pueda ver los datos
 -- ============================================================
