@@ -83,6 +83,10 @@
   .sol-sub-row{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0;font-size:12px;color:var(--ink-soft);}
   .sol-sub-row .num{font-size:12px;}
   .sol-sub-row.copago{color:#8A5A0E;}
+  .copy-btn{background:none;border:none;padding:2px;margin-left:4px;cursor:pointer;color:var(--ink-soft);vertical-align:middle;line-height:0;border-radius:3px;}
+  .copy-btn:hover{color:var(--pine);background:var(--pine-dim);}
+  .copy-btn.ok{color:var(--pine);}
+  .copy-btn svg{width:13px;height:13px;}
   .sol-add-btn{background:none;border:none;color:var(--pine);font-size:12px;cursor:pointer;padding:0;text-decoration:underline;}
   .mini-form{display:flex;flex-direction:column;gap:8px;margin-top:8px;}
   .mini-form input, .mini-form select{font-size:12px;padding:6px 8px;}
@@ -201,7 +205,7 @@
     <h3 class="section-title">Reembolsos</h3>
     <div class="filtros-row">
       <label>Buscar
-        <input type="text" id="filtroTexto" placeholder="Descripción, tipo o familiar…">
+        <input type="text" id="filtroTexto" placeholder="Descripción, familiar o N° de solicitud…">
       </label>
       <label>Familiar
         <select id="filtroFamiliar"><option value="">Todos</option></select>
@@ -256,6 +260,8 @@ const GASTOS_PAGE_SIZE = 5;
 const fmtMoney = (n) => '$' + Math.round(n).toLocaleString('es-CL');
 const fmtFecha = (isoStr) => { if(!isoStr) return ''; const [y,m,d] = isoStr.split('-'); return `${d}-${m}-${y}`; };
 const fmtMontoInputValue = (n) => (n || n===0) ? fmtMoney(n) : '';
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const parseMonto = (str) => { const digits = (str||'').replace(/\D/g,''); return digits ? Number(digits) : 0; };
 
 function formatMontoInput(el){
@@ -318,10 +324,10 @@ async function loadAll(){
     if(ef||eg||es) throw (ef||eg||es);
     familiares = (f||[]).map(r=>({id:r.id, nombre:r.nombre}));
     gastos = (g||[]).map(r=>({id:r.id, familiarId:r.familiar_id, fecha:r.fecha, tipo:r.tipo, descripcion:r.descripcion, montoTotal:Number(r.monto_total)}));
-    solicitudes = (s||[]).map(r=>({id:r.id, gastoId:r.gasto_id, entidad:r.entidad, fechaSolicitud:r.fecha_solicitud, montoSolicitado:Number(r.monto_solicitado), estado:r.estado, fechaPago:r.fecha_pago, montoPagado:r.monto_pagado!=null?Number(r.monto_pagado):null, nota:r.nota}));
+    solicitudes = (s||[]).map(r=>({id:r.id, gastoId:r.gasto_id, entidad:r.entidad, fechaSolicitud:r.fecha_solicitud, montoSolicitado:Number(r.monto_solicitado), estado:r.estado, fechaPago:r.fecha_pago, montoPagado:r.monto_pagado!=null?Number(r.monto_pagado):null, nota:r.nota, numero:r.numero_solicitud||''}));
   }catch(err){
     console.error('Error cargando datos', err);
-    document.getElementById('banner-slot').innerHTML = `<div class="banner error">No se pudieron cargar los datos: ${err.message||err}</div>`;
+    document.getElementById('banner-slot').innerHTML = `<div class="banner error">No se pudieron cargar los datos: ${esc(err.message||err)}</div>`;
   }
   render();
 }
@@ -465,7 +471,7 @@ function renderChartReembolsos(){
     const mesLabel = MESES_CORTOS[d.month] + (d.month===0 || i===0 ? ` '${String(d.year).slice(2)}` : '');
     barsSvg += `${hCopago>0?`<rect x="${x.toFixed(1)}" y="${yCopago.toFixed(1)}" width="${barW.toFixed(1)}" height="${hCopago.toFixed(1)}" fill="var(--brick)" rx="1"/>`:''}${hSeguro>0?`<rect x="${x.toFixed(1)}" y="${ySeguro.toFixed(1)}" width="${barW.toFixed(1)}" height="${hSeguro.toFixed(1)}" fill="var(--gold)" rx="1"/>`:''}${hIsapre>0?`<rect x="${x.toFixed(1)}" y="${yIsapre.toFixed(1)}" width="${barW.toFixed(1)}" height="${hIsapre.toFixed(1)}" fill="var(--pine)" rx="1"/>`:''}<text x="${labelX.toFixed(1)}" y="${labelY}" text-anchor="middle" font-size="10" fill="var(--ink-soft)">${mesLabel}</text>`;
     const slotX = padLeft + i*barSlot;
-    hitsSvg += `<rect x="${slotX.toFixed(1)}" y="${padTop}" width="${barSlot.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:pointer" onmouseenter="mostrarTooltipChart(event, ${i})" onmousemove="moverTooltipChart(event)" onmouseleave="ocultarTooltipChart()" />`;
+    hitsSvg += `<rect x="${slotX.toFixed(1)}" y="${padTop}" width="${barSlot.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:pointer" onmouseenter="mostrarTooltipChart(event, ${i})" onmousemove="moverTooltipChart(event)" onmouseleave="ocultarTooltipChart()" onclick="mostrarTooltipChart(event, ${i})" />`;
   });
 
   el.innerHTML = `
@@ -500,8 +506,8 @@ function renderPendientes(){
     const dias = diasDesde(s.fechaSolicitud);
     return `<div class="pending-item">
       <div class="top-row">
-        <div><div class="name">${entidadLabel[s.entidad]} · ${g?familiarNombre(g.familiarId):'—'}</div>
-        <div class="meta">${g?(g.descripcion||tipoLabel[g.tipo]):''} · solicitado hace ${dias} día(s)</div></div>
+        <div><div class="name">${entidadLabel[s.entidad]}${s.numero?` <span class="mono" style="font-size:12px;color:var(--ink-soft);">N° ${esc(s.numero)}</span>`:''} · ${g?esc(familiarNombre(g.familiarId)):'—'}</div>
+        <div class="meta">${g?esc(g.descripcion||tipoLabel[g.tipo]):''} · solicitado hace ${dias} día(s)</div></div>
         <div style="text-align:right;"><div class="num" style="font-size:14px;">${fmtMoney(s.montoSolicitado)}</div>
         <button class="ghost" onclick="marcarPagadoRapido('${s.id}')">marcar pagado</button></div>
       </div>
@@ -515,7 +521,7 @@ function renderSinSolicitud(){
   if(sinSolicitud.length===0){ el.innerHTML = '<div class="empty">Todos tus gastos tienen una solicitud ingresada.</div>'; return; }
   el.innerHTML = sinSolicitud.map(g=>`<div class="pending-item">
       <div class="top-row">
-        <div><div class="name">${familiarNombre(g.familiarId)} · ${g.descripcion || tipoLabel[g.tipo]}</div>
+        <div><div class="name">${esc(familiarNombre(g.familiarId))} · ${esc(g.descripcion || tipoLabel[g.tipo])}</div>
         <div class="meta">${tipoLabel[g.tipo]} · ${fmtFecha(g.fecha)}</div></div>
         <div style="text-align:right;"><div class="num" style="font-size:14px;">${fmtMoney(g.montoTotal)}</div>
         <button class="ghost" onclick="irAIngresarReembolso('${g.id}')">ingresar reembolso</button></div>
@@ -524,7 +530,8 @@ function renderSinSolicitud(){
 }
 
 function irAIngresarReembolso(gastoId){
-  registradosFiltro = { texto:'', familiarId:'', tipo:'' };
+  registradosFiltro = { texto:'', familiarId:'', tipo:'', estado:'' };
+  document.getElementById('filtroEstado').value = '';
   document.getElementById('filtroTexto').value = '';
   document.getElementById('filtroFamiliar').value = '';
   document.getElementById('filtroTipo').value = '';
@@ -554,15 +561,16 @@ function marcarPagadoRapido(id){
 function renderFamiliarSelect(){
   const sel = document.getElementById('gFamiliar');
   const prev = sel.value;
-  sel.innerHTML = familiares.map(f=>`<option value="${f.id}">${f.nombre}</option>`).join('');
+  sel.innerHTML = familiares.map(f=>`<option value="${f.id}">${esc(f.nombre)}</option>`).join('');
   if(prev) sel.value = prev;
-  document.getElementById('gFecha').value = new Date().toISOString().slice(0,10);
+  const fechaEl = document.getElementById('gFecha');
+  if(!fechaEl.value) fechaEl.value = hoyISO();
 }
 
 function renderFiltroFamiliarSelect(){
   const sel = document.getElementById('filtroFamiliar');
   const prev = sel.value;
-  sel.innerHTML = '<option value="">Todos</option>' + familiares.map(f=>`<option value="${f.id}">${f.nombre}</option>`).join('');
+  sel.innerHTML = '<option value="">Todos</option>' + familiares.map(f=>`<option value="${f.id}">${esc(f.nombre)}</option>`).join('');
   sel.value = prev;
 }
 
@@ -573,7 +581,7 @@ function gastosFiltrados(){
     if(registradosFiltro.estado && !solicitudesDe(g.id).some(s=>s.estado === registradosFiltro.estado)) return false;
     if(registradosFiltro.texto){
       const q = registradosFiltro.texto.toLowerCase();
-      const texto = `${g.descripcion||''} ${tipoLabel[g.tipo]} ${familiarNombre(g.familiarId)}`.toLowerCase();
+      const texto = `${g.descripcion||''} ${tipoLabel[g.tipo]} ${familiarNombre(g.familiarId)} ${solicitudesDe(g.id).map(s=>s.numero).join(' ')}`.toLowerCase();
       if(!texto.includes(q)) return false;
     }
     return true;
@@ -606,7 +614,7 @@ function renderGastos(){
     const seguro = solicitudDeEntidad(g.id, 'seguro');
     return `<div class="gasto-card" id="gasto-${g.id}">
       <div class="gasto-head">
-        <div><div class="name">${familiarNombre(g.familiarId)} · ${g.descripcion || tipoLabel[g.tipo]}</div>
+        <div><div class="name">${esc(familiarNombre(g.familiarId))} · ${esc(g.descripcion || tipoLabel[g.tipo])}</div>
         <div class="sector">${tipoLabel[g.tipo]} · ${fmtFecha(g.fecha)}</div></div>
         <div style="text-align:right;">
           <div class="amount num">${fmtMoney(g.montoTotal)}</div>
@@ -629,8 +637,9 @@ function solicitudSlotHTML(gastoId, entidad, sol){
       return `<div class="sol-slot">
         <div class="sol-tipo">${entidadLabel[entidad]}${entidadIconHTML(entidad)}</div>
         <div class="mini-form">
+          <input type="text" class="mono" id="newSolNumero" placeholder="N° de solicitud">
           <input type="text" inputmode="numeric" class="mono" id="newSolMonto" placeholder="Monto solicitado" oninput="formatMontoInput(this)">
-          <input type="date" id="newSolFecha" value="${new Date().toISOString().slice(0,10)}">
+          <input type="date" id="newSolFecha" value="${hoyISO()}">
           <div class="mini-form-actions">
             <button class="secondary" onclick="guardarNuevaSolicitud('${gastoId}','${entidad}')">Guardar</button>
             <button class="ghost" onclick="cerrarForm()">cancelar</button>
@@ -648,6 +657,7 @@ function solicitudSlotHTML(gastoId, entidad, sol){
     return `<div class="sol-slot filled" id="sol-${sol.id}">
       <div class="sol-tipo">${entidadLabel[entidad]}${entidadIconHTML(entidad)}</div>
       <div class="mini-form">
+        <input type="text" class="mono" id="editNumero-${sol.id}" placeholder="N° de solicitud" value="${esc(sol.numero)}">
         <select id="editEstado-${sol.id}">
           <option value="solicitado" ${sol.estado==='solicitado'?'selected':''}>Solicitado</option>
           <option value="pagado" ${sol.estado==='pagado'?'selected':''}>Pagado</option>
@@ -671,6 +681,10 @@ function solicitudSlotHTML(gastoId, entidad, sol){
   const mostrarCobertura = pagado;
   return `<div class="sol-slot filled" id="sol-${sol.id}" style="cursor:pointer;" onclick="editingSolicitud='${sol.id}'; render();">
     <div class="sol-tipo">${entidadLabel[entidad]}${entidadIconHTML(entidad)}</div>
+    ${sol.numero ? `<div class="sol-sub-row">
+      <span>N° solicitud</span>
+      <span class="num">${esc(sol.numero)}${copyBtnHTML(sol.numero, 'Copiar N° de solicitud')}</span>
+    </div>` : ''}
     <div class="sol-monto-row">
       <span class="sol-monto-label">Monto solicitado</span>
       <span class="sol-monto num">${fmtMoney(sol.montoSolicitado)}</span>
@@ -685,11 +699,29 @@ function solicitudSlotHTML(gastoId, entidad, sol){
     </div>` : ''}
     ${mostrarCopago ? `<div class="sol-sub-row copago">
       <span>Copago (a solicitar al seguro)</span>
-      <span class="num">${fmtMoney(copago)}</span>
+      <span class="num">${fmtMoney(copago)}${copyBtnHTML(Math.round(copago), 'Copiar monto copago')}</span>
     </div>` : ''}
     <span class="status ${estadoClass[sol.estado]}">${estadoLabel[sol.estado]}</span>
     <div class="sol-meta">Solicitado ${fmtFecha(sol.fechaSolicitud)}${sol.fechaPago?' · Pagado '+fmtFecha(sol.fechaPago):''}</div>
   </div>`;
+}
+
+const ICON_COPIAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+const copyBtnHTML = (texto, titulo) => `<button type="button" class="copy-btn" title="${titulo}" aria-label="${titulo}" data-copiar="${esc(texto)}" onclick="copiar(event, this)">${ICON_COPIAR}</button>`;
+
+async function copiar(evt, btn){
+  evt.stopPropagation(); // que no abra la edición de la tarjeta
+  const texto = btn.dataset.copiar;
+  try{
+    await navigator.clipboard.writeText(texto);
+  }catch(_){
+    const ta = document.createElement('textarea');
+    ta.value = texto; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  btn.innerHTML = ICON_OK; btn.classList.add('ok');
+  setTimeout(()=>{ btn.innerHTML = ICON_COPIAR; btn.classList.remove('ok'); }, 1200);
 }
 
 function abrirForm(gastoId, entidad){ openForm = {gastoId, entidad}; render(); }
@@ -698,30 +730,34 @@ function cerrarForm(){ openForm = null; render(); }
 async function guardarNuevaSolicitud(gastoId, entidad){
   const monto = parseMonto(document.getElementById('newSolMonto').value);
   const fecha = document.getElementById('newSolFecha').value;
+  const numero = document.getElementById('newSolNumero').value.trim() || null;
   if(!monto || monto<=0){ alert('Ingresa un monto válido.'); return; }
   try{
     const { data, error } = await sb.from('reembolsos_solicitudes').insert({
-      gasto_id: gastoId, entidad, fecha_solicitud: fecha, monto_solicitado: monto, estado: 'solicitado'
+      gasto_id: gastoId, entidad, numero_solicitud: numero, fecha_solicitud: fecha, monto_solicitado: monto, estado: 'solicitado'
     }).select().single();
     if(error) throw error;
-    solicitudes.push({ id:data.id, gastoId:data.gasto_id, entidad:data.entidad, fechaSolicitud:data.fecha_solicitud, montoSolicitado:Number(data.monto_solicitado), estado:data.estado, fechaPago:data.fecha_pago, montoPagado:null, nota:data.nota });
+    solicitudes.push({ id:data.id, gastoId:data.gasto_id, entidad:data.entidad, fechaSolicitud:data.fecha_solicitud, montoSolicitado:Number(data.monto_solicitado), estado:data.estado, fechaPago:data.fecha_pago, montoPagado:null, nota:data.nota, numero:data.numero_solicitud||'' });
     openForm = null;
     render();
-  }catch(err){ alert('No se pudo registrar la solicitud: ' + err.message); }
+  }catch(err){ alert(err.code==='23505' ? 'Este gasto ya tiene una solicitud a esa entidad.' : 'No se pudo registrar la solicitud: ' + err.message); }
 }
 
 async function guardarEdicionSolicitud(id){
   const estado = document.getElementById('editEstado-'+id).value;
+  const numero = document.getElementById('editNumero-'+id).value.trim() || null;
   const montoPagadoRaw = document.getElementById('editMontoPagado-'+id).value;
   const fechaPago = document.getElementById('editFechaPago-'+id).value || null;
   const montoPagado = montoPagadoRaw.trim() ? parseMonto(montoPagadoRaw) : null;
+  if(estado==='pagado' && montoPagado==null){ alert('Ingresa el monto pagado.'); return; }
   try{
     const { error } = await sb.from('reembolsos_solicitudes').update({
-      estado, fecha_pago: estado==='pagado' ? fechaPago : null, monto_pagado: estado==='pagado' ? montoPagado : null
+      estado, numero_solicitud: numero, fecha_pago: estado==='pagado' ? fechaPago : null, monto_pagado: estado==='pagado' ? montoPagado : null
     }).eq('id', id);
     if(error) throw error;
     const sol = solicitudes.find(s=>s.id===id);
     sol.estado = estado;
+    sol.numero = numero || '';
     sol.fechaPago = estado==='pagado' ? fechaPago : null;
     sol.montoPagado = estado==='pagado' ? montoPagado : null;
     editingSolicitud = null;
@@ -730,14 +766,16 @@ async function guardarEdicionSolicitud(id){
 }
 
 async function borrarSolicitud(id){
-  try{ await sb.from('reembolsos_solicitudes').delete().eq('id', id); solicitudes = solicitudes.filter(s=>s.id!==id); editingSolicitud=null; render(); }
+  if(!confirm('¿Borrar esta solicitud?')) return;
+  try{ const { error } = await sb.from('reembolsos_solicitudes').delete().eq('id', id); if(error) throw error; solicitudes = solicitudes.filter(s=>s.id!==id); editingSolicitud=null; render(); }
   catch(e){ alert('No se pudo borrar la solicitud: ' + e.message); }
 }
 
 async function borrarGasto(id){
   if(!confirm('Esto también borrará sus solicitudes asociadas. ¿Continuar?')) return;
   try{
-    await sb.from('reembolsos_gastos').delete().eq('id', id);
+    const { error } = await sb.from('reembolsos_gastos').delete().eq('id', id);
+    if(error) throw error;
     gastos = gastos.filter(g=>g.id!==id);
     solicitudes = solicitudes.filter(s=>s.gastoId!==id);
     render();
@@ -759,7 +797,7 @@ document.getElementById('gastoForm').addEventListener('submit', async (e)=>{
     const { data, error } = await sb.from('reembolsos_gastos').insert(payload).select().single();
     if(error) throw error;
     gastos.unshift({ id:data.id, familiarId:data.familiar_id, fecha:data.fecha, tipo:data.tipo, descripcion:data.descripcion, montoTotal:Number(data.monto_total) });
-    document.getElementById('gDescripcion').value=''; document.getElementById('gMonto').value='';
+    document.getElementById('gDescripcion').value=''; document.getElementById('gMonto').value=''; document.getElementById('gFecha').value = hoyISO();
     render();
   }catch(err){ alert('No se pudo registrar el gasto: ' + err.message); }
 });
@@ -789,7 +827,7 @@ function renderFamiliares(){
   const el = document.getElementById('familiaresList');
   if(familiares.length===0){ el.innerHTML = '<div class="empty">Aún no agregas familiares.</div>'; return; }
   el.innerHTML = familiares.map(f=>`<div class="row">
-    <div class="name">${f.nombre}</div>
+    <div class="name">${esc(f.nombre)}</div>
     <button class="ghost" onclick="borrarFamiliar('${f.id}')">borrar</button>
   </div>`).join('');
 }
@@ -809,7 +847,8 @@ document.getElementById('familiarForm').addEventListener('submit', async (e)=>{
 async function borrarFamiliar(id){
   if(!confirm('Esto también borrará sus gastos y solicitudes asociadas. ¿Continuar?')) return;
   try{
-    await sb.from('reembolsos_familiares').delete().eq('id', id);
+    const { error } = await sb.from('reembolsos_familiares').delete().eq('id', id);
+    if(error) throw error;
     familiares = familiares.filter(f=>f.id!==id);
     const idsGastos = gastos.filter(g=>g.familiarId===id).map(g=>g.id);
     gastos = gastos.filter(g=>g.familiarId!==id);
@@ -826,6 +865,8 @@ document.querySelectorAll('nav.tabs button').forEach(btn=>{
     document.getElementById('panel-'+btn.dataset.tab).classList.add('active');
   });
 });
+
+sb.auth.onAuthStateChange((event)=>{ if(event==='SIGNED_OUT') showScreen('login'); });
 
 boot();
 </script>
